@@ -1,0 +1,180 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import {
+  loadHubData,
+  formatBytes,
+  formatNumber,
+  formatTimeout,
+  type SkillEntry,
+} from '../../lib/registry';
+
+export function getStaticPaths() {
+  const hub = loadHubData();
+  const byName = new Map<string, SkillEntry[]>();
+  for (const s of hub.index.skills) {
+    const list = byName.get(s.name) ?? [];
+    list.push(s);
+    byName.set(s.name, list);
+  }
+  return Array.from(byName.entries()).map(([name, versions]) => ({
+    params: { name },
+    props: {
+      skill: versions[versions.length - 1],
+      versions,
+      hubFingerprint: hub.hubFingerprint,
+      sequence: hub.index.sequence,
+    },
+  }));
+}
+
+interface Props {
+  skill: SkillEntry;
+  versions: SkillEntry[];
+  hubFingerprint: string;
+  sequence: number;
+}
+
+const { skill, versions, hubFingerprint, sequence } = Astro.props;
+const p = skill.permissions;
+const installCmd = `vraxter skill install ${skill.name}@${skill.version}`;
+const memoryMiB = ((p.max_memory_pages * 64) / 1024).toFixed(1);
+---
+
+<Layout title={`${skill.name} v${skill.version} — Vraxter Hub`} description={skill.description}>
+  <a href="/" class="back-link">&larr; Back to Signed Skill Catalog</a>
+
+  <section class="detail-panel">
+    <div class="card-top" style="margin-bottom:0.85rem;">
+      <div>
+        <h1 class="mono" style="margin:0 0 0.4rem;font-size:1.75rem;">{skill.name}</h1>
+        <div class="badges">
+          <span class="badge badge-verified">Ed25519 Verified</span>
+          <span class={`badge ${skill.trust_tier === 'corporate' ? 'badge-copper' : 'badge-warn'}`}>
+            trust_tier: {skill.trust_tier}
+          </span>
+          <span class={`badge ${skill.mode === 'read-only' ? '' : 'badge-warn'}`}>
+            mode: {skill.mode}
+          </span>
+          <span class="badge">{skill.category}</span>
+          {(skill.tags ?? []).map((t) => <span class="badge mono">#{t}</span>)}
+        </div>
+      </div>
+      <span class="card-version mono" style="font-size:0.9rem;">v{skill.version}</span>
+    </div>
+    <p style="margin:0;color:var(--text-secondary);">{skill.description}</p>
+  </section>
+
+  <section class="detail-panel">
+    <h2>Install Command</h2>
+    <div class="install-box">
+      <code id="install-cmd">{installCmd}</code>
+      <button id="copy-btn" type="button" class="copy-btn" data-cmd={installCmd}>Copy CLI</button>
+    </div>
+    <p style="margin:0.75rem 0 0;font-size:0.8rem;color:var(--text-muted);">
+      Downloads <span class="mono">{skill.uri}</span>, verifies Hub root signature (sequence #{sequence}),
+      anti-rollback/anti-downgrade, bundle SHA-256, and author Ed25519 manifest signature prior to atomic installation.
+    </p>
+  </section>
+
+  <section class="detail-panel">
+    <h2>Manifest Permissions &amp; Sandbox Quotas</h2>
+    <table class="perm-table">
+      <tbody>
+        <tr>
+          <th>Network Mode</th>
+          <td class="mono">{p.network_mode}</td>
+        </tr>
+        <tr>
+          <th>Allowed Domains</th>
+          <td class="mono">{p.allowed_domains?.length ? p.allowed_domains.join(', ') : 'None (Zero-DNS compatible)'}</td>
+        </tr>
+        <tr>
+          <th>Allowed CIDRs</th>
+          <td class="mono">{p.allowed_cidrs?.length ? p.allowed_cidrs.join(', ') : 'None (vertical policy intersected)'}</td>
+        </tr>
+        <tr>
+          <th>Allowed Ports</th>
+          <td class="mono">{p.allowed_ports?.length ? p.allowed_ports.join(', ') : 'None'}</td>
+        </tr>
+        <tr>
+          <th>TCP / TLS Probe Hostcall</th>
+          <td class="mono">{p.allow_tcp_probe ? 'enabled (vraxter_host.tls_probe / tcp_probe)' : 'disabled'}</td>
+        </tr>
+        <tr>
+          <th>SecretBroker Headers</th>
+          <td class="mono">{p.secret_headers?.length ? p.secret_headers.join(', ') : 'None (zero credentials requested)'}</td>
+        </tr>
+        <tr>
+          <th>CPU Fuel Ceiling</th>
+          <td class="mono">{formatNumber(p.max_fuel)} instructions</td>
+        </tr>
+        <tr>
+          <th>Linear Memory Ceiling</th>
+          <td class="mono">{p.max_memory_pages} pages ({memoryMiB} MiB)</td>
+        </tr>
+        <tr>
+          <th>Execution Timeout</th>
+          <td class="mono">{formatTimeout(p.timeout_ns)}</td>
+        </tr>
+        <tr>
+          <th>QuotaFS Limits</th>
+          <td class="mono">
+            {formatBytes(p.max_disk_bytes)} disk &middot; {p.max_files} files &middot; {formatBytes(p.max_file_bytes)} max/file
+          </td>
+        </tr>
+        <tr>
+          <th>Stdout / Stderr Caps</th>
+          <td class="mono">{formatBytes(p.max_stdout_bytes)} stdout &middot; {formatBytes(p.max_stderr_bytes)} stderr</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="detail-panel">
+    <h2>Cryptographic Attestation</h2>
+    <table class="perm-table">
+      <tbody>
+        <tr>
+          <th>Bundle SHA-256</th>
+          <td class="mono">{skill.bundle_sha256}</td>
+        </tr>
+        <tr>
+          <th>Bundle Size</th>
+          <td class="mono">{formatBytes(skill.bundle_size_bytes)} ({formatNumber(skill.bundle_size_bytes)} bytes)</td>
+        </tr>
+        <tr>
+          <th>Author Ed25519 Public Key</th>
+          <td class="mono">{skill.author_pubkey}</td>
+        </tr>
+        <tr>
+          <th>Hub Root Fingerprint</th>
+          <td class="mono">{hubFingerprint}</td>
+        </tr>
+        <tr>
+          <th>Relative Registry URI</th>
+          <td class="mono">{skill.uri}</td>
+        </tr>
+        <tr>
+          <th>Published Versions</th>
+          <td class="mono">{versions.map((v) => `v${v.version}`).join(', ')}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <script>
+    const copyBtn = document.getElementById('copy-btn') as HTMLButtonElement | null;
+    copyBtn?.addEventListener('click', async () => {
+      const cmd = copyBtn.dataset.cmd || '';
+      try {
+        await navigator.clipboard.writeText(cmd);
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy CLI';
+        }, 1600);
+      } catch {
+        copyBtn.textContent = 'Select manually';
+      }
+    });
+  </script>
+</Layout>

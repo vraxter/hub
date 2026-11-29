@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Vet, Race Tests, Coverage, Registry Verify, Guardrails & Astro Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: |
+            client/go.mod
+            cmd/vxhub/go.mod
+
+      - name: Vet & Race Tests with Coverage (>= 85%)
+        run: |
+          set -euo pipefail
+          check_cov() {
+            local mod_dir="$1"
+            echo "=== Testing ${mod_dir} ==="
+            (
+              cd "${mod_dir}"
+              CGO_ENABLED=0 go vet ./...
+              go test -race -coverprofile=coverage.out -count=1 ./...
+              go tool cover -func=coverage.out | tail -n 1
+              total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+              awk -v cov="$total" 'BEGIN { if (cov + 0 < 85.0) { printf("ERROR: coverage %.1f%% < 85.0%%\n", cov); exit 1 } }'
+              rm -f coverage.out
+            )
+          }
+          check_cov "client"
+          check_cov "cmd/vxhub"
+
+      - name: Verify Signed Registry Offline (vxhub verify)
+        run: |
+          set -euo pipefail
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          (cd cmd/vxhub && CGO_ENABLED=0 go build -trimpath -o "$TMPDIR/vxhub" .)
+          "$TMPDIR/vxhub" verify --registry ./registry --pubkey ./registry/keys/hub-root.pub
+
+      - name: Cross-Compile vxhub (CGO_ENABLED=0)
+        run: |
+          set -euo pipefail
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          cd cmd/vxhub
+          for target in "linux/amd64" "linux/arm64" "darwin/arm64" "windows/amd64"; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            echo "Building vxhub CGO_ENABLED=0 GOOS=${os} GOARCH=${arch}..."
+            CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" go build -o "$TMPDIR/vxhub-${os}-${arch}" .
+          done
+
+      - name: Architectural Guardrails (<=350 LOC, Zero External Go Deps, Zero Private Keys)
+        run: |
+          set -euo pipefail
+
+          echo "Checking production .go file line limit (<= 350 lines)..."
+          violated=0
+          while IFS= read -r -d '' file; do
+            lines=$(wc -l < "$file")
+            if [ "$lines" -gt 350 ]; then
+              echo "ERROR: $file has $lines lines (limit: 350)"
+              violated=1
+            fi
+          done < <(find . -type f -name '*.go' ! -name '*_test.go' -print0)
+          if [ "$violated" -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "Checking zero external dependencies in client/ and cmd/vxhub/..."
+          if grep -Eq '^\s*require\b' client/go.mod; then
+            echo "ERROR: client/go.mod must have strictly zero external dependencies"
+            exit 1
+          fi
+          for mod in client cmd/vxhub; do
+            (
+              cd "$mod"
+              non_std=$(go list -f '{{range .Imports}}{{println .}}{{end}}' ./... | grep '\.' | grep -v '^github\.com/vraxter/hub/' || true)
+              if [ -n "$non_std" ]; then
+                echo "ERROR: external non-stdlib import found in $mod:"
+                echo "$non_std"
+                exit 1
+              fi
+            )
+          done
+
+          echo "Checking zero private keys (*.key) in repository..."
+          if [ -n "$(find . -name '*.key' -not -path './.git/*')" ]; then
+            echo "ERROR: private key file found in repository!"
+            exit 1
+          fi
+
+      - name: Setup Node.js & Build Static Astro Web Catalog
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Astro Static Build
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          test -f dist/index.html
+          test -f dist/skills/tls-cert-audit/index.html

@@ -1,0 +1,12 @@
+{
+  "mode": "read-only",
+  "category": "compliance",
+  "description": "Read-only continuous compliance skill auditing TLS protocol versions, certificate expiry windows, issuer chains, and SAN coverage, emitting SHA-256 JSON and Markdown audit reports.",
+  "tags": [
+    "tls",
+    "x509",
+    "certificates",
+    "compliance",
+    "read-only"
+  ]
+}

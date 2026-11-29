@@ -1,0 +1,102 @@
+---
+import Layout from '../layouts/Layout.astro';
+import SkillCard from '../components/SkillCard.astro';
+import { loadHubData } from '../lib/registry';
+
+const hub = loadHubData();
+---
+
+<Layout title="Vraxter Hub — Signed WASM Skill Catalog">
+  <section class="hero">
+    <h1>Sovereign <span>Signed Skill</span> Catalog</h1>
+    <p>
+      Every WebAssembly skill below is double-verified with Ed25519 signatures (Hub root catalog +
+      skill author manifest), canonicalized with RFC 8785 JCS, and auditable offline for air-gapped
+      Vraxter Core v1.0.0 deployments.
+    </p>
+  </section>
+
+  <section class="controls" aria-label="Catalog filters">
+    <input
+      id="skill-search"
+      class="search-input"
+      type="search"
+      placeholder="Search skills by name, tag, category, or capability..."
+      autocomplete="off"
+    />
+
+    <div class="filter-row">
+      <div class="filter-group" data-filter-group="category">
+        <span class="filter-label">Category</span>
+        <button type="button" class="chip active" data-value="all">All</button>
+        {hub.categories.map((cat) => (
+          <button type="button" class="chip" data-value={cat.toLowerCase()}>
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      <div class="filter-group" data-filter-group="tier">
+        <span class="filter-label">Trust Tier</span>
+        <button type="button" class="chip active" data-value="all">All</button>
+        <button type="button" class="chip" data-value="corporate">corporate</button>
+        <button type="button" class="chip" data-value="ephemeral">ephemeral</button>
+      </div>
+
+      <div class="filter-group" data-filter-group="mode">
+        <span class="filter-label">Mode</span>
+        <button type="button" class="chip active" data-value="all">All</button>
+        <button type="button" class="chip" data-value="read-only">read-only</button>
+        <button type="button" class="chip" data-value="mutating">mutating</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="skills-grid" class="skills-grid">
+    {hub.index.skills.map((skill) => <SkillCard skill={skill} />)}
+  </section>
+
+  <div id="empty-state" class="empty-state">
+    No signed skills match the active search and filter criteria.
+  </div>
+
+  <script>
+    const state = { query: '', category: 'all', tier: 'all', mode: 'all' };
+    const searchInput = document.getElementById('skill-search') as HTMLInputElement | null;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.skill-card'));
+    const emptyState = document.getElementById('empty-state');
+
+    function applyFilters() {
+      let visible = 0;
+      for (const card of cards) {
+        const matchQuery = !state.query || (card.dataset.search || '').includes(state.query);
+        const matchCat = state.category === 'all' || card.dataset.category === state.category;
+        const matchTier = state.tier === 'all' || card.dataset.tier === state.tier;
+        const matchMode = state.mode === 'all' || card.dataset.mode === state.mode;
+        const show = matchQuery && matchCat && matchTier && matchMode;
+        card.style.display = show ? '' : 'none';
+        if (show) visible++;
+      }
+      if (emptyState) {
+        emptyState.style.display = visible === 0 ? 'block' : 'none';
+      }
+    }
+
+    searchInput?.addEventListener('input', (e) => {
+      state.query = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      applyFilters();
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-filter-group]').forEach((group) => {
+      const key = group.dataset.filterGroup as 'category' | 'tier' | 'mode';
+      group.querySelectorAll<HTMLButtonElement>('.chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.chip').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state[key] = btn.dataset.value || 'all';
+          applyFilters();
+        });
+      });
+    });
+  </script>
+</Layout>
