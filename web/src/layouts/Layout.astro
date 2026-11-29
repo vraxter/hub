@@ -1,0 +1,37 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import { loadHubData } from '../lib/registry';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = 'Cryptographically signed WASM skill catalog for Vraxter Core v1.0.0' } = Astro.props;
+const hub = loadHubData();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+  </head>
+  <body>
+    <Header
+      hubFingerprint={hub.hubFingerprint}
+      sequence={hub.index.sequence}
+      generatedAt={hub.index.generated_at}
+    />
+    <main class="container">
+      <slot />
+    </main>
+    <footer class="container site-footer">
+      <span>Vraxter Hub &mdash; Apache-2.0 Signed Skill Registry (RFC 8785 JCS + Ed25519)</span>
+      <span class="mono">schema v{hub.index.schema_version} &middot; generated {hub.index.generated_at}</span>
+    </footer>
+  </body>
+</html>

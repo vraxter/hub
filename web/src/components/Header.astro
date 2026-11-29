@@ -1,0 +1,32 @@
+---
+interface Props {
+  hubFingerprint: string;
+  sequence: number;
+  generatedAt: string;
+}
+
+const { hubFingerprint, sequence, generatedAt } = Astro.props;
+---
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="/" class="brand">
+      <div class="brand-mark">VX</div>
+      <div>
+        <div class="brand-title">Vraxter Hub</div>
+        <div class="brand-sub">Signed Skill Registry</div>
+      </div>
+    </a>
+    <div class="trust-bar" title={`Catalog generated at ${generatedAt}`}>
+      <div class="trust-pill">
+        <span class="dot-verified" aria-hidden="true"></span>
+        <span>Root Key</span>
+        <strong class="mono">{hubFingerprint}</strong>
+      </div>
+      <div class="trust-pill">
+        <span>Sequence</span>
+        <strong class="mono">#{sequence}</strong>
+      </div>
+    </div>
+  </div>
+</header>

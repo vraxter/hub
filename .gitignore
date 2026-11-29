@@ -1,0 +1,33 @@
+# Cryptographic private keys (NEVER commit private keys)
+*.key
+*.pem
+*.p12
+
+# Compiled Go binaries
+/bin/
+/dist/
+/vxhub
+*.exe
+
+# Go coverage & profiling artifacts
+*.out
+*.cov
+*.prof
+*.pprof
+*.test
+coverage.*
+$cov*
+$prof
+
+# Web / Astro build and dependency artifacts
+web/node_modules/
+web/dist/
+web/.astro/
+
+# Environment, OS, and IDE files
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
