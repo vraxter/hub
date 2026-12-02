@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify Registry, Build vxhub Binaries & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: |
+            client/go.mod
+            cmd/vxhub/go.mod
+
+      - name: Verify Signed Registry & Tests
+        run: |
+          set -euo pipefail
+          (cd client && CGO_ENABLED=0 go test -count=1 ./...)
+          (cd cmd/vxhub && CGO_ENABLED=0 go test -count=1 ./...)
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          (cd cmd/vxhub && CGO_ENABLED=0 go build -trimpath -o "$TMPDIR/vxhub" .)
+          "$TMPDIR/vxhub" verify --registry ./registry --pubkey ./registry/keys/hub-root.pub
+
+      - name: Build Cross-Platform vxhub Archives & Offline Registry Snapshot
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in "linux/amd64" "linux/arm64" "darwin/arm64" "windows/amd64"; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            ext=""
+            if [ "$os" = "windows" ]; then
+              ext=".exe"
+            fi
+            stage="dist/vraxter-vxhub_${TAG}_${os}_${arch}"
+            mkdir -p "$stage"
+            echo "Building vxhub (${os}/${arch})..."
+            (cd cmd/vxhub && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "../../${stage}/vxhub${ext}" .)
+            cp LICENSE README.md "$stage/"
+            if [ "$os" = "windows" ]; then
+              (cd dist && zip -qr "vraxter-vxhub_${TAG}_${os}_${arch}.zip" "vraxter-vxhub_${TAG}_${os}_${arch}")
+            else
+              tar -C dist -czf "dist/vraxter-vxhub_${TAG}_${os}_${arch}.tar.gz" "vraxter-vxhub_${TAG}_${os}_${arch}"
+            fi
+            rm -rf "$stage"
+          done
+
+          echo "Packaging verified offline air-gap registry snapshot..."
+          tar -czf "dist/vraxter-hub-registry_${TAG}.tar.gz" registry/
+
+          (cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt \
+              --title "Vraxter Hub & vxhub ${TAG}" \
+              --generate-notes
+          fi
