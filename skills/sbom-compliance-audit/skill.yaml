@@ -1,0 +1,90 @@
+name: sbom-compliance-audit
+version: 1.0.0
+description: Zero-Egress offline supply-chain compliance auditor for CycloneDX and SPDX JSON SBOMs verifying cryptographic hashes, pinned versions, PURL metadata, license policies, and offline blocked package advisories.
+tenant_id: default
+vertical_id: vraxter-sentinel
+trust_tier: corporate
+limits:
+  max_fuel: 50000000
+  max_memory_pages: 256
+  timeout: 15s
+  max_disk_bytes: 1048576
+  max_files: 16
+  max_file_bytes: 262144
+  max_stdout_bytes: 65536
+  max_stderr_bytes: 16384
+network:
+  mode: none
+input_schema:
+  type: object
+  required: [sbom_json]
+  properties:
+    sbom_json:
+      type: string
+      minLength: 2
+      maxLength: 262144
+    denied_licenses:
+      type: array
+      maxItems: 64
+      items:
+        type: string
+        minLength: 1
+    blocked_packages:
+      type: array
+      maxItems: 128
+      items:
+        type: string
+        minLength: 1
+    require_hashes:
+      type: boolean
+    require_purl:
+      type: boolean
+    report_format:
+      type: string
+      enum: [json, markdown, both]
+  additionalProperties: false
+output_schema:
+  type: object
+  required: [skill, overall_severity, audited_at, format_detected, summary, findings, artifacts]
+  properties:
+    skill: { type: string }
+    overall_severity: { type: string, enum: [PASS, WARN, FAIL] }
+    audited_at: { type: string }
+    format_detected: { type: string }
+    summary:
+      type: object
+      required: [total_components, hashed_components, licensed_components, total_findings, failed, warned]
+      properties:
+        total_components: { type: integer }
+        hashed_components: { type: integer }
+        licensed_components: { type: integer }
+        total_findings: { type: integer }
+        failed: { type: integer }
+        warned: { type: integer }
+      additionalProperties: false
+    findings:
+      type: array
+      items:
+        type: object
+        required: [control_id, severity, component, message, remediation]
+        properties:
+          control_id: { type: string }
+          severity: { type: string, enum: [WARN, FAIL] }
+          component: { type: string }
+          message: { type: string }
+          remediation: { type: string }
+        additionalProperties: false
+    artifacts:
+      type: array
+      items:
+        type: object
+        required: [filename, media_type, sha256, byte_size]
+        properties:
+          filename: { type: string }
+          media_type: { type: string }
+          sha256: { type: string }
+          byte_size: { type: integer }
+          path: { type: string }
+          content: { type: string }
+        additionalProperties: false
+  additionalProperties: false

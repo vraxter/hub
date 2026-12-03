@@ -120,3 +120,9 @@ jobs:
           npm run build
           test -f dist/index.html
           test -f dist/skills/tls-cert-audit/index.html
+          test -f dist/skills/http-security-audit/index.html
+          test -f dist/skills/oidc-jwks-audit/index.html
+          test -f dist/skills/secret-leak-scanner/index.html
+          test -f dist/skills/k8s-cis-audit/index.html
+          test -f dist/skills/sbom-compliance-audit/index.html
+          test -f dist/skills/webhook-incident-dispatch/index.html

@@ -1,0 +1,14 @@
+{
+  "mode": "read-only",
+  "category": "identity",
+  "description": "Read-only OpenID Connect Discovery & JWKS cryptographic posture auditor checking HTTPS endpoints, PKCE S256, implicit grant exposure, weak signing algorithms, RSA bit length, and accidental private JWK leakage.",
+  "tags": [
+    "oidc",
+    "jwks",
+    "identity",
+    "sso",
+    "oauth2",
+    "nist",
+    "read-only"
+  ]
+}

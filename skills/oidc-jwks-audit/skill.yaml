@@ -1,0 +1,76 @@
+name: oidc-jwks-audit
+version: 1.0.0
+description: Read-only OpenID Connect Discovery and JWKS cryptographic posture auditor checking HTTPS enforcement, PKCE S256 support, deprecated implicit grants, weak signing algorithms, RSA key strength, and leaked private JWK parameters.
+tenant_id: default
+vertical_id: vraxter-sentinel
+trust_tier: corporate
+limits:
+  max_fuel: 50000000
+  max_memory_pages: 256
+  timeout: 15s
+  max_disk_bytes: 1048576
+  max_files: 16
+  max_file_bytes: 262144
+  max_stdout_bytes: 65536
+  max_stderr_bytes: 16384
+network:
+  mode: allowlist
+  allowed_ports:
+    - 443
+    - 8443
+  max_request_bytes: 65536
+  max_response_bytes: 262144
+input_schema:
+  type: object
+  required: [issuer_url]
+  properties:
+    issuer_url:
+      type: string
+      minLength: 8
+    min_rsa_bits:
+      type: integer
+      minimum: 1024
+      maximum: 8192
+    require_pkce_s256:
+      type: boolean
+    forbid_implicit_grant:
+      type: boolean
+    report_format:
+      type: string
+      enum: [json, markdown, both]
+  additionalProperties: false
+output_schema:
+  type: object
+  required: [skill, overall_severity, audited_at, issuer_url, jwks_key_count, findings, artifacts]
+  properties:
+    skill: { type: string }
+    overall_severity: { type: string, enum: [PASS, WARN, FAIL] }
+    audited_at: { type: string }
+    issuer_url: { type: string }
+    jwks_uri: { type: string }
+    jwks_key_count: { type: integer }
+    findings:
+      type: array
+      items:
+        type: object
+        required: [control_id, severity, message, remediation]
+        properties:
+          control_id: { type: string }
+          severity: { type: string, enum: [WARN, FAIL] }
+          message: { type: string }
+          remediation: { type: string }
+        additionalProperties: false
+    artifacts:
+      type: array
+      items:
+        type: object
+        required: [filename, media_type, sha256, byte_size]
+        properties:
+          filename: { type: string }
+          media_type: { type: string }
+          sha256: { type: string }
+          byte_size: { type: integer }
+          path: { type: string }
+          content: { type: string }
+        additionalProperties: false
+  additionalProperties: false

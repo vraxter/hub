@@ -1,0 +1,13 @@
+{
+  "mode": "read-only",
+  "category": "secrets",
+  "description": "Zero-Egress offline scanner detecting leaked AWS/GCP/GitHub/Stripe/Slack keys, PEM private keys, JWTs, and embedded DB credentials via deterministic rules and Shannon entropy, emitting strictly redacted SHA-256 audit reports.",
+  "tags": [
+    "secrets",
+    "dlp",
+    "zero-egress",
+    "airgap",
+    "soc2",
+    "read-only"
+  ]
+}

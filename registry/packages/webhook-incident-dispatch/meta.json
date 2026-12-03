@@ -1,0 +1,13 @@
+{
+  "mode": "mutating",
+  "category": "response",
+  "description": "Controlled HITL-ready incident dispatch skill delivering structured alerts to Slack, PagerDuty, Teams, or SIEM webhooks using SecretBroker zero-leak wire header injection and SHA-256 delivery receipts.",
+  "tags": [
+    "webhook",
+    "hitl",
+    "incident-response",
+    "secret-broker",
+    "siem",
+    "mutating"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "mode": "read-only",
+  "category": "supply-chain",
+  "description": "Zero-Egress offline CycloneDX & SPDX SBOM auditor for EU CRA / DORA / EO 14028 compliance checking SHA-256 hash coverage, pinned versions, PURL identifiers, license policies, and blocked package advisories.",
+  "tags": [
+    "sbom",
+    "cyclonedx",
+    "spdx",
+    "eu-cra",
+    "dora",
+    "zero-egress",
+    "read-only"
+  ]
+}

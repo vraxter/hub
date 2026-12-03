@@ -1,0 +1,13 @@
+{
+  "mode": "read-only",
+  "category": "cloud-native",
+  "description": "Zero-Egress offline CIS Kubernetes Benchmark & NSA/CISA hardening auditor for YAML/JSON workloads, RBAC, and Services emitting SHA-256 JSON and Markdown compliance dossiers.",
+  "tags": [
+    "kubernetes",
+    "cis-benchmark",
+    "iac",
+    "zero-egress",
+    "soc2",
+    "read-only"
+  ]
+}

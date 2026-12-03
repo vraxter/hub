@@ -1,0 +1,13 @@
+{
+  "mode": "read-only",
+  "category": "perimeter",
+  "description": "Read-only OWASP & PCI-DSS 4.0 HTTP security auditor inspecting HSTS, CSP, CORS reflection/wildcard risks, Set-Cookie attributes, banner leakage, and opt-in sensitive path exposure via NetShield.",
+  "tags": [
+    "http",
+    "owasp",
+    "headers",
+    "cors",
+    "pci-dss",
+    "read-only"
+  ]
+}
