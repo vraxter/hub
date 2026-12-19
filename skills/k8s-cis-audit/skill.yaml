@@ -8,10 +8,10 @@ limits:
   max_fuel: 1000000000
   max_memory_pages: 256
   timeout: 15s
-  max_disk_bytes: 1048576
+  max_disk_bytes: 4194304
   max_files: 16
-  max_file_bytes: 262144
-  max_stdout_bytes: 65536
+  max_file_bytes: 1048576
+  max_stdout_bytes: 1048576
   max_stderr_bytes: 16384
 network:
   mode: none
