@@ -3,8 +3,10 @@ package client
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,27 +16,70 @@ import (
 	"time"
 )
 
-func buildHardenedHTTPSClient(originHost string, timeout time.Duration, customTLS *tls.Config) *http.Client {
-	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if customTLS != nil {
-		tlsCfg = customTLS.Clone()
-		if tlsCfg.MinVersion < tls.VersionTLS12 {
-			tlsCfg.MinVersion = tls.VersionTLS12
+func isLoopbackHost(host string) bool {
+	h := strings.TrimSpace(strings.Trim(host, "[]"))
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+func mergeTLSConfig(customTLS *tls.Config, rootCAFile string, rootCAPEM []byte) (*tls.Config, error) {
+	var pemBytes []byte
+	if path := strings.TrimSpace(rootCAFile); path != "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%w: read RootCAFile: %v", ErrInvalidConfig, err)
 		}
+		pemBytes = append(pemBytes, raw...)
+	}
+	if len(rootCAPEM) > 0 {
+		if len(pemBytes) > 0 {
+			pemBytes = append(pemBytes, '\n')
+		}
+		pemBytes = append(pemBytes, rootCAPEM...)
+	}
+	if len(pemBytes) == 0 {
+		return customTLS, nil
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, fmt.Errorf("%w: RootCA contains no valid PEM certificates", ErrInvalidConfig)
+	}
+	var out *tls.Config
+	if customTLS != nil {
+		out = customTLS.Clone()
+	} else {
+		out = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	out.RootCAs = pool
+	return out, nil
+}
+
+func buildHardenedHTTPClient(expectedScheme, originHost string, timeout time.Duration, customTLS *tls.Config) *http.Client {
+	transport := &http.Transport{}
+	if strings.EqualFold(expectedScheme, "https") {
+		tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+		if customTLS != nil {
+			tlsCfg = customTLS.Clone()
+			if tlsCfg.MinVersion < tls.VersionTLS12 {
+				tlsCfg.MinVersion = tls.VersionTLS12
+			}
+		}
+		transport.TLSClientConfig = tlsCfg
+		transport.TLSHandshakeTimeout = timeout
 	}
 	hostLower := strings.ToLower(originHost)
 	return &http.Client{
-		Timeout: timeout,
-		Transport: &http.Transport{
-			TLSClientConfig:     tlsCfg,
-			TLSHandshakeTimeout: timeout,
-		},
+		Timeout:   timeout,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("%w: too many redirects", ErrTransportPolicy)
 			}
-			if !strings.EqualFold(req.URL.Scheme, "https") {
-				return fmt.Errorf("%w: redirect downgrade to %s blocked", ErrTransportPolicy, req.URL.Scheme)
+			if !strings.EqualFold(req.URL.Scheme, expectedScheme) {
+				return fmt.Errorf("%w: redirect scheme change to %s blocked", ErrTransportPolicy, req.URL.Scheme)
 			}
 			if !strings.EqualFold(req.URL.Host, hostLower) {
 				return fmt.Errorf("%w: cross-host redirect to %s blocked", ErrTransportPolicy, req.URL.Host)
