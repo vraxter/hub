@@ -73,3 +73,29 @@ func TestHTTPSecurityAuditHardenedEndpointPasses(t *testing.T) {
 		t.Fatalf("expected PASS, got %+v", out)
 	}
 }
+
+func TestHTTPSecurityAuditUsesHEADPrimary(t *testing.T) {
+	host := mock.NewHost()
+	host.OnHTTP("HEAD", "https://large-site.example", vraxter.HTTPResponse{
+		StatusCode: 200,
+		Headers: map[string]string{
+			"strict-transport-security": "max-age=31536000; includeSubDomains",
+			"content-security-policy":   "default-src 'self'; frame-ancestors 'none'",
+			"x-content-type-options":    "nosniff",
+		},
+	}, nil)
+	in := AuditInput{
+		Targets:      []TargetInput{{URL: "https://large-site.example"}},
+		ReportFormat: "json",
+	}
+	rawIn, _ := json.Marshal(in)
+	var stdout, stderr bytes.Buffer
+	if code := vraxter.Execute(host.Context(), bytes.NewReader(rawIn), &stdout, &stderr, runAudit); code != vraxter.ExitCodeOK {
+		t.Fatalf("expected ExitCodeOK on HEAD-only target, got %d (stderr=%s)", code, stderr.String())
+	}
+	var out AuditOutput
+	_ = json.Unmarshal(stdout.Bytes(), &out)
+	if out.OverallSeverity != "PASS" || out.Summary.Passed != 1 {
+		t.Fatalf("expected PASS via HEAD probe, got %+v", out)
+	}
+}

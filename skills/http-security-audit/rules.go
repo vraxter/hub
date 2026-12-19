@@ -32,14 +32,24 @@ func evaluateHTTPTarget(ctx vraxter.Context, tgt TargetInput) TargetResult {
 	}
 
 	probeOrigin := "https://untrusted-audit-origin.invalid"
+	hdrReq := map[string]string{
+		"origin":     probeOrigin,
+		"user-agent": "vraxter-http-security-audit/1.0",
+	}
+	// Prefer HEAD so large HTML homepages (>256KB) do not exceed response byte caps;
+	// fall back to GET when the target rejects HEAD (405/501) or returns a probe error.
 	resp, err := ctx.HTTP().Do(vraxter.HTTPRequest{
-		Method: "GET",
-		URL:    res.URL,
-		Headers: map[string]string{
-			"origin":     probeOrigin,
-			"user-agent": "vraxter-http-security-audit/1.0",
-		},
+		Method:  "HEAD",
+		URL:     res.URL,
+		Headers: hdrReq,
 	})
+	if err != nil || resp.StatusCode == 405 || resp.StatusCode == 501 {
+		resp, err = ctx.HTTP().Do(vraxter.HTTPRequest{
+			Method:  "GET",
+			URL:     res.URL,
+			Headers: hdrReq,
+		})
+	}
 	if err != nil {
 		add(HTTPFinding{
 			ControlID: "HTTP-000", Severity: "FAIL",
