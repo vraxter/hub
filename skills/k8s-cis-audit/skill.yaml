@@ -5,7 +5,7 @@ tenant_id: default
 vertical_id: vraxter-sentinel
 trust_tier: corporate
 limits:
-  max_fuel: 50000000
+  max_fuel: 1000000000
   max_memory_pages: 256
   timeout: 15s
   max_disk_bytes: 1048576
