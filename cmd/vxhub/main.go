@@ -110,17 +110,23 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	fs.SetOutput(stderr)
 	regDir := fs.String("registry", "./registry", "path to signed registry directory")
 	webDist := fs.String("web-dist", "", "optional path to built static web directory")
-	addr := fs.String("addr", "127.0.0.1:8080", "listen address for read-only mirror HTTP server")
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address for read-only mirror HTTP/HTTPS server")
+	tlsCert := fs.String("tls-cert", "", "optional PEM certificate file to enable HTTPS (TLS >= 1.2)")
+	tlsKey := fs.String("tls-key", "", "optional PEM private key file to enable HTTPS (requires --tls-cert)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if (strings.TrimSpace(*tlsCert) == "") != (strings.TrimSpace(*tlsKey) == "") {
+		return errors.New("--tls-cert and --tls-key must be provided together")
 	}
 	_ = writeJSON(stdout, map[string]any{
 		"status":   "serving",
 		"addr":     *addr,
+		"tls":      strings.TrimSpace(*tlsCert) != "",
 		"registry": *regDir,
 		"web_dist": *webDist,
 	})
-	return ServeMirror(ctx, *addr, *regDir, *webDist)
+	return ServeMirrorTLS(ctx, *addr, *regDir, *webDist, *tlsCert, *tlsKey)
 }
 
 func writeJSON(w io.Writer, v any) error {

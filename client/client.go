@@ -20,7 +20,8 @@ const (
 	maxSigBytes           = 1024
 )
 
-// Config configures a hardened Vraxter Hub Client for online HTTPS or air-gap file:// mirrors.
+// Config configures a hardened Vraxter Hub Client for online HTTPS, local
+// loopback Air-Gap Hub HTTP mirrors, or confined file:// mirrors.
 type Config struct {
 	RegistryURL      string
 	PinnedHubKeys    []ed25519.PublicKey
@@ -30,6 +31,8 @@ type Config struct {
 	MaxIndexBytes    int64
 	MaxBundleBytes   int64
 	TLSConfig        *tls.Config
+	RootCAFile       string
+	RootCAPEM        []byte
 }
 
 // Client fetches, cryptographically verifies, searches, and installs skills from Vraxter Hub.
@@ -103,10 +106,26 @@ func New(cfg Config) (*Client, error) {
 		if !strings.HasSuffix(u.Path, "/") {
 			u.Path += "/"
 		}
+		tlsCfg, err := mergeTLSConfig(cfg.TLSConfig, cfg.RootCAFile, cfg.RootCAPEM)
+		if err != nil {
+			return nil, err
+		}
 		c.baseURL = u
-		c.httpClient = buildHardenedHTTPSClient(u.Host, timeout, cfg.TLSConfig)
+		c.httpClient = buildHardenedHTTPClient("https", u.Host, timeout, tlsCfg)
+	case "http":
+		if u.Host == "" {
+			return nil, fmt.Errorf("%w: http RegistryURL requires host", ErrInvalidConfig)
+		}
+		if !isLoopbackHost(u.Hostname()) {
+			return nil, fmt.Errorf("%w: unsupported scheme %q for non-loopback host %q (only https://, file://, or loopback http:// allowed)", ErrTransportPolicy, u.Scheme, u.Hostname())
+		}
+		if !strings.HasSuffix(u.Path, "/") {
+			u.Path += "/"
+		}
+		c.baseURL = u
+		c.httpClient = buildHardenedHTTPClient("http", u.Host, timeout, nil)
 	default:
-		return nil, fmt.Errorf("%w: unsupported scheme %q (only https:// and file:// allowed)", ErrTransportPolicy, u.Scheme)
+		return nil, fmt.Errorf("%w: unsupported scheme %q (only https://, file://, or loopback http:// allowed)", ErrTransportPolicy, u.Scheme)
 	}
 	return c, nil
 }

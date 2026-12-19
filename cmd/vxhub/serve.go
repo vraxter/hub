@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
@@ -81,6 +82,17 @@ func NewMirrorHandler(registryDir, webDistDir string) (http.Handler, error) {
 
 // ServeMirror runs the read-only mirror HTTP server until ctx is canceled.
 func ServeMirror(ctx context.Context, addr, registryDir, webDistDir string) error {
+	return ServeMirrorTLS(ctx, addr, registryDir, webDistDir, "", "")
+}
+
+// ServeMirrorTLS runs the read-only mirror HTTP or HTTPS (TLS >= 1.2) server
+// until ctx is canceled. When tlsCert and tlsKey are non-empty, TLS is enforced.
+func ServeMirrorTLS(ctx context.Context, addr, registryDir, webDistDir, tlsCert, tlsKey string) error {
+	certPath := strings.TrimSpace(tlsCert)
+	keyPath := strings.TrimSpace(tlsKey)
+	if (certPath == "") != (keyPath == "") {
+		return errors.New("both tlsCert and tlsKey must be specified together")
+	}
 	handler, err := NewMirrorHandler(registryDir, webDistDir)
 	if err != nil {
 		return err
@@ -93,10 +105,19 @@ func ServeMirror(ctx context.Context, addr, registryDir, webDistDir string) erro
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	if certPath != "" {
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
 	errCh := make(chan error, 1)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+		var serveErr error
+		if certPath != "" {
+			serveErr = srv.ListenAndServeTLS(certPath, keyPath)
+		} else {
+			serveErr = srv.ListenAndServe()
+		}
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			errCh <- serveErr
 		}
 		close(errCh)
 	}()
